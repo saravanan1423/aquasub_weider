@@ -35,6 +35,7 @@ class SerialMonitor:
         self._frames = deque(maxlen=1000); self._next_id = 1; self.connected = False; self.connecting = False; self.error = ""; self.config = {}
         self._weight_buffer = ""; self._weight = ""; self._last_valid_weight_at = None
         self._stable_since = None
+        self._stable_reference = None
 
     def start(self, config):
         self.stop()
@@ -42,6 +43,7 @@ class SerialMonitor:
             self.config = config; self.error = ""; self.connecting = True; self._frames.clear(); self._next_id = 1; self._stop = threading.Event()
             self._weight_buffer = ""; self._weight = ""; self._last_valid_weight_at = None
             self._stable_since = None
+            self._stable_reference = None
         self._thread = threading.Thread(target=self._read_loop, daemon=True); self._thread.start()
 
     def stop(self):
@@ -54,6 +56,7 @@ class SerialMonitor:
             self.connected = False; self.connecting = False
             self._weight_buffer = ""; self._weight = ""; self._last_valid_weight_at = None
             self._stable_since = None
+            self._stable_reference = None
         self._serial = None
 
     def _read_weight(self, frame):
@@ -80,12 +83,16 @@ class SerialMonitor:
                     if (self._last_valid_weight_at is None
                             or self._stable_since is None
                             or now - self._last_valid_weight_at >= self._reading_timeout()
-                            or not self._weight or Decimal(weight) != Decimal(self._weight)):
+                            or self._stable_reference is None
+                            or abs(Decimal(weight) - self._stable_reference) > abs(self._stable_reference) * Decimal("0.10")):
                         self._stable_since = now
+                        # Keep the reference fixed so small successive changes cannot drift indefinitely.
+                        self._stable_reference = Decimal(weight)
                     self._weight = weight
                     self._last_valid_weight_at = now
                 else:
                     self._stable_since = None
+                    self._stable_reference = None
             stream = stream[end + len(end_marker):]
         self._weight_buffer = stream[-16384:]
 

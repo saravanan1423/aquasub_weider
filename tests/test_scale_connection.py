@@ -92,7 +92,7 @@ class ScaleConnectionTests(unittest.TestCase):
         self.now += 2
         self.assertFalse(self.monitor.snapshot()["scale_connected"])
 
-    def test_stability_requires_received_equal_readings_for_two_seconds(self):
+    def test_stability_requires_received_readings_for_two_seconds(self):
         self.monitor._append(b"$00020]")
         self.now += 1
         self.monitor._append(b"$20.00]")
@@ -102,7 +102,51 @@ class ScaleConnectionTests(unittest.TestCase):
         self.now += .1
         self.monitor._append(b"$00020]")
         self.assertTrue(self.monitor.snapshot()["weight_stable"])
-        self.monitor._append(b"$00021]")
+        self.monitor._append(b"$00023]")
+        self.assertFalse(self.monitor.snapshot()["weight_stable"])
+
+    def test_ten_percent_boundaries_are_inclusive(self):
+        self.monitor._append(b"$00100]")
+        self.now += 1
+        self.monitor._append(b"$00090]")
+        self.assertFalse(self.monitor.snapshot()["weight_stable"])
+        self.now += 1
+        self.monitor._append(b"$00110]")
+        self.assertTrue(self.monitor.snapshot()["weight_stable"])
+        self.assertEqual(self.monitor.snapshot()["weight"], "00110")
+
+    def test_out_of_range_reading_restarts_two_second_timer(self):
+        for outside in ("89.99", "110.1"):
+            with self.subTest(outside=outside):
+                self.monitor = SerialMonitor()
+                self.monitor.connected = True
+                self.monitor.config = {"start_marker": "$", "end_marker": "]", "end_address": 5}
+                self.monitor._append(b"$00100]")
+                self.now += 1
+                self.monitor._append(f"${outside}]".encode())
+                self.now += 1
+                self.monitor._append(f"${outside}]".encode())
+                self.assertFalse(self.monitor.snapshot()["weight_stable"])
+                self.now += 1
+                self.monitor._append(f"${outside}]".encode())
+                self.assertTrue(self.monitor.snapshot()["weight_stable"])
+
+    def test_small_successive_changes_cannot_drift_past_reference(self):
+        self.monitor._append(b"$00100]")
+        self.now += 1
+        self.monitor._append(b"$00109]")
+        self.now += 1
+        self.monitor._append(b"$00118]")
+        self.assertFalse(self.monitor.snapshot()["weight_stable"])
+
+    def test_zero_to_positive_requires_a_new_two_second_window(self):
+        self.monitor._append(b"$00000]")
+        self.now += 1
+        self.monitor._append(b"$00000]")
+        self.now += 1
+        self.monitor._append(b"$00000]")
+        self.assertTrue(self.monitor.snapshot()["weight_stable"])
+        self.monitor._append(b"$00001]")
         self.assertFalse(self.monitor.snapshot()["weight_stable"])
 
     def test_single_reading_does_not_become_stable_during_silence(self):

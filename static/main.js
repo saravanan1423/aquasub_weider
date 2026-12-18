@@ -245,7 +245,7 @@ async function captureWeight(button) {
     }
     if (!mainState.weight) throw new Error("Wait for a live weight before capturing");
     if (Number(mainState.weight) <= 0) throw new Error("Weight must be greater than zero to capture");
-    if (!mainState.weightStable) throw new Error("Wait for the weight to remain unchanged for 2 seconds before capturing");
+    if (!mainState.weightStable) throw new Error("Wait for the weight to remain within +/-10% for 2 seconds before capturing");
     const payload = {product_image_id:Number(button.dataset.id), furnace_id:mainState.furnace.id, weight:mainState.weight};
     if (mainState.activeMelt) {
       payload.melt_number = mainState.activeMelt.number;

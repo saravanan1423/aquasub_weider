@@ -74,6 +74,24 @@ class MeltRecoveryTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201, response.json)
         return response.json
 
+    def test_capture_allows_small_live_change_and_saves_latest_weight(self):
+        with patch("main_screen.routes.monitor.snapshot", return_value={
+                "scale_connected": True, "weight_stable": True, "weight": "5.4"}):
+            response = self.client.post("/api/weight-captures", json={
+                "product_image_id": self.products[0], "furnace_id": self.furnaces[0], "weight": "5"})
+        self.assertEqual(response.status_code, 201, response.json)
+        self.assertEqual(response.json["weight"], "5.4")
+
+    def test_fluctuating_capture_checks_latest_weight_against_allocation(self):
+        with app.app_context(), database_connection() as connection:
+            connection.execute("UPDATE melt_material_limits SET allocated_kg='5.2' WHERE furnace_id=?", (self.furnaces[0],))
+        with patch("main_screen.routes.monitor.snapshot", return_value={
+                "scale_connected": True, "weight_stable": True, "weight": "5.4"}):
+            response = self.client.post("/api/weight-captures", json={
+                "product_image_id": self.products[0], "furnace_id": self.furnaces[0], "weight": "5"})
+        self.assertEqual(response.status_code, 409, response.json)
+        self.assertEqual(response.json["code"], "allocation_exceeded")
+
     def allocate(self, furnace=0):
         context = self.client.get(f"/api/material-allocations/{self.furnaces[furnace]}").json
         response = self.client.put(f"/api/material-allocations/{self.furnaces[furnace]}", json={

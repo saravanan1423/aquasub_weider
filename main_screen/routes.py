@@ -440,9 +440,10 @@ def create_weight_capture():
     scale = monitor.snapshot()
     if not scale["scale_connected"]:
         return jsonify({"ok": False, "error": "Scale disconnected. Wait for a live weight before capturing."}), 409
-    if not scale["weight_stable"] or Decimal(scale["weight"]) != amount:
-        return jsonify({"ok": False, "error": "Wait for the weight to remain unchanged for 2 seconds before capturing."}), 409
+    if not scale["weight_stable"] or abs(Decimal(scale["weight"]) - amount) > abs(Decimal(scale["weight"])) * Decimal("0.10"):
+        return jsonify({"ok": False, "error": "Wait for the weight to remain within +/-10% for 2 seconds before capturing."}), 409
     weight = scale["weight"]
+    amount = Decimal(weight)
     with database_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         furnace=connection.execute("SELECT id,image_name AS name,image_url,melt_start_serial FROM product_images WHERE id=? AND image_type='furnace'",(furnace_id,)).fetchone()
